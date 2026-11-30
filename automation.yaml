@@ -1,0 +1,71 @@
+alias: Cup - water tracker and reminder
+triggers:
+  - trigger: numeric_state
+    entity_id:
+      - sensor.office_c6_mini_test_cup_weight
+    above: 50
+    for: '00:00:10'
+    id: cup_placed
+  - trigger: time_pattern
+    minutes: /1
+    id: check_reminder
+actions:
+  - choose:
+      - conditions:
+          - condition: trigger
+            id: cup_placed
+        sequence:
+          - variables:
+              current: '{{ states(''sensor.c6_mini_test_cup_weight'') | float }}'
+              diff: >-
+                {{ states('input_number.cup_last_weight') | float(0) - current
+                }}
+          - if:
+              - condition: template
+                value_template: '{{ diff | abs >= 10 }}'
+            then:
+              - if:
+                  - condition: template
+                    value_template: '{{ diff > 0 }}'
+                then:
+                  - action: input_datetime.set_datetime
+                    target:
+                      entity_id: input_datetime.last_sip
+                    data:
+                      timestamp: '{{ now().timestamp() }}'
+                  - action: notify.mobile_app_your_phone
+                    data:
+                      message: clear_notification
+                      data:
+                        tag: water
+              - action: input_number.set_value
+                target:
+                  entity_id: input_number.cup_last_weight
+                data:
+                  value: '{{ current | round(0) }}'
+      - conditions:
+          - condition: trigger
+            id: check_reminder
+          - condition: time
+            after: '09:00:00'
+            before: '23:00:00'
+          - condition: numeric_state
+            entity_id: sensor.office_c6_mini_test_cup_weight
+            above: 50
+          - condition: template
+            value_template: >
+              {% set last = state_attr('input_datetime.last_sip', 'timestamp')
+              or 0 %} {% set tick = now().replace(second=0,
+              microsecond=0).timestamp() %} {% set mins = ((tick - last) // 60)
+              | int %} {{ mins >= 30 and mins % 30 == 0 }}
+        sequence:
+          - action: notify.mobile_app_rgnyldz
+            data:
+              message: Drink water
+              data:
+                title: Water time 💧
+                message: Take a few sips.
+                data:
+                  tag: water
+              title: Drink water!!
+mode: queued
